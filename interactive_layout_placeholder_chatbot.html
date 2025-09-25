@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Interactive Apartment Layout</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    body { display: flex; font-family: Arial; margin: 0; height: 100vh; }
+    #layout-container { flex: 3; border-right: 1px solid #ccc; position: relative; }
+    #controls { padding: 10px; background: #f7f7f7; }
+    #chatbot { flex: 1; padding: 10px; border-left: 1px solid #ccc; overflow-y: auto; }
+    svg { width: 100%; height: 100%; }
+    rect { cursor: pointer; stroke: #000; stroke-width: 1; }
+    button { margin: 5px; }
+    text { font-size: 14px; pointer-events: none; }
+  </style>
+</head>
+<body>
+
+  <div id="layout-container">
+    <div id="controls">
+      <input type="file" id="csv-upload" accept=".csv" onchange="handleFileUpload(event)">
+      <button onclick="zoomOut()" id="zoom-out-btn">Zoom Out</button>
+      <button onclick="resetLayout()">Reset Layout</button>
+      <button onclick="downloadCSV()">Download CSV</button>
+      <button onclick="downloadSVG()">Download SVG</button>
+    </div>
+    <svg id="layout-svg"></svg>
+  </div>
+
+  <div id="chatbot">
+    <h3>Chatbot</h3>
+    <div id="chat-messages" style="height:80%; overflow-y:auto; border:1px solid #ccc; padding:5px;"></div>
+    <input type="text" id="chat-input" placeholder="Type a message" style="width:100%;" onkeydown="if(event.key==='Enter'){sendMessage();}">
+    <button onclick="sendMessage()">Send</button>
+  </div>
+
+<script>
+let layoutData = [];
+let currentParent = null;
+
+// Handle CSV file upload
+function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    Papa.parse(file, {
+        header: true,
+        dynamicTyping: true,
+        complete: function(results) {
+            layoutData = results.data;
+            currentParent = null;
+            renderLayout();
+        }
+    });
+}
+
+// Render layout with colors and text
+function renderLayout() {
+    const svg = document.getElementById('layout-svg');
+    svg.innerHTML = '';
+    if(layoutData.length === 0) return;
+
+    // Enable/disable Zoom Out button
+    document.getElementById("zoom-out-btn").disabled = currentParent == null;
+
+    let items = layoutData.filter(d => (currentParent == null && !d.parent_id) || d.parent_id == currentParent);
+    
+    items.forEach(item => {
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", item.x);
+        rect.setAttribute("y", item.y);
+        rect.setAttribute("width", item.width);
+        rect.setAttribute("height", item.height);
+
+        // Color based on type or name
+        let fillColor = '#e0e0e0'; // default
+        if(item.type === 'apartment') fillColor = '#f0f0f0';
+        else if(item.type === 'room') {
+            if(item.name.toLowerCase().includes('bedroom')) fillColor = '#d1e0ff';
+            else if(item.name.toLowerCase().includes('living')) fillColor = '#cce5ff';
+            else if(item.name.toLowerCase().includes('kitchen')) fillColor = '#d1ffd6';
+            else if(item.name.toLowerCase().includes('bath')) fillColor = '#ffd1d1';
+            else fillColor = '#cce5ff';
+        }
+        else if(item.type === 'furniture') fillColor = '#ffe0b3';
+
+        rect.setAttribute("fill", fillColor);
+        rect.addEventListener('click', () => zoomIn(item.id));
+        svg.appendChild(rect);
+
+        // Text label
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", item.x + 5);
+        text.setAttribute("y", item.y + 20);
+        text.textContent = item.name;
+        svg.appendChild(text);
+    });
+}
+
+// Zoom In
+function zoomIn(id) {
+    const hasChildren = layoutData.some(d => d.parent_id == id);
+    if (hasChildren) {
+        currentParent = id;
+        renderLayout();
+    }
+}
+
+// Zoom Out
+function zoomOut() {
+    if (!currentParent) return; // Already at top level
+    const parentItem = layoutData.find(d => d.id == currentParent);
+    currentParent = parentItem ? parentItem.parent_id : null;
+    renderLayout();
+}
+
+// Reset Layout
+function resetLayout() {
+    currentParent = null;
+    renderLayout();
+}
+
+// Download CSV
+function downloadCSV() {
+    if(layoutData.length === 0) return;
+    const csv = Papa.unparse(layoutData);
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'apartment_layout.csv';
+    a.click();
+}
+
+// Download SVG
+function downloadSVG() {
+    const svg = document.getElementById('layout-svg');
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svg);
+    const blob = new Blob([source], {type: 'image/svg+xml;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'layout.svg';
+    a.click();
+}
+
+// Chatbot functions
+function sendMessage() {
+    const input = document.getElementById('chat-input');
+    if (!input.value) return;
+    const msgDiv = document.getElementById('chat-messages');
+    msgDiv.innerHTML += `<div><b>You:</b> ${input.value}</div>`;
+    msgDiv.innerHTML += `<div><b>Bot:</b> Hello! I can help with layout queries.</div>`;
+    msgDiv.scrollTop = msgDiv.scrollHeight;
+    input.value = '';
+}
+</script>
+
+</body>
+</html>
